@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                      String                @id @default(cuid())
+  name                    String
+  email                   String                @unique
+  password                String
+  phone                   String
+  role                    UserRole              @default(CUSTOMER)
+  createdAt               DateTime              @default(now())
+  referralCode            String?               @unique
+  referredById            String?
+  referredBy              User?                 @relation("UserReferredBy", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers           User[]                @relation("UserReferredBy")
+  freeClassicMaggiAvailable Boolean             @default(false)
+  lastOrderAt             DateTime?
+  totalOrders             Int                   @default(0)
+  preferredOrderTime      Int?
+  lastNotificationSentAt  DateTime?
+  orders                  Order[]
+  deliveryOrders          Order[]               @relation("DeliveryPartnerOrders")
+  couponRedemptions       CouponRedemption[]
+  passwordResetTokens     PasswordResetToken[]
+  pushSubscriptions       PushSubscription[]
+
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  DELIVERY
+}
+
+model Dish {
+  id          String     @id @default(cuid())
+  name        String
+  description String
+  price       Int
+  image       String?
+  category    String
+  isAvailable Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  orderItems  OrderItem[]
+
+  @@map("dishes")
+}
+
+model Coupon {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  type           CouponType
+  value          Int
+  minOrderValue  Int?     @default(0)
+  firstOrderOnly Boolean  @default(false)
+  maxDiscount    Int?
+  validFrom      DateTime @default(now())
+  validTo        DateTime
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  orders         Order[]
+  redemptions    CouponRedemption[]
+
+  @@map("coupons")
+}
+
+enum CouponType {
+  PERCENT_DISCOUNT
+  FREE_DELIVERY
+  FIXED_OFF
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  userId                String
+  totalAmount           Int
+  paymentId             String
+  status                OrderStatus @default(PLACED)
+  latitude              Float?
+  longitude             Float?
+  address               String   @db.Text
+  referralDiscountAmount Int     @default(0)
+  usedFreeClassicMaggi  Boolean    @default(false)
+  couponId              String?
+  couponDiscountAmount Int        @default(0)
+  preferredLanguage     DeliveryLanguage?
+  createdAt             DateTime @default(now())
+  user                  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveryPartnerId     String?
+  deliveryPartner       User?       @relation("DeliveryPartnerOrders", fields: [deliveryPartnerId], references: [id])
+  coupon                Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponRedemption      CouponRedemption?
+  items                 OrderItem[]
+
+  @@map("orders")
+}
+
+model CouponRedemption {
+  id         String   @id @default(cuid())
+  userId     String
+  couponId   String
+  orderId    String?  @unique
+  redeemedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coupon     Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, couponId])
+  @@map("coupon_redemptions")
+}
+
+enum DeliveryLanguage {
+  KANNADA
+  HINDI
+  ENGLISH
+  TELUGU
+}
+
+model OrderItem {
+  id       String @id @default(cuid())
+  orderId  String
+  dishId   String
+  quantity Int
+  price    Int
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish     Dish  @relation(fields: [dishId], references: [id])
+
+  @@map("order_items")
+}
+
+enum OrderStatus {
+  PLACED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+model Settings {
+  id               Int      @id
+  operatingHours   String   @default("19:00-03:00")
+  isOrderingPaused Boolean  @default(false)
+  pauseReason      String?
+  @@map("settings")
+}
+
+model ContactSubmission {
+  id        String   @id @default(cuid())
+  name      String?
+  email     String
+  message   String   @db.Text
+  orderId   String?
+  type      ContactType @default(GENERAL)
+  imageUrl  String?
+  createdAt DateTime @default(now())
+
+  @@map("contact_submissions")
+}
+
+enum ContactType {
+  GENERAL
+  COMPLAINT
+}
+
+model PushSubscription {
+  id           String   @id @default(cuid())
+  userId       String
+  subscription Json
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_subscriptions")
+}
